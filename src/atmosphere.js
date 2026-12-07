@@ -59,18 +59,18 @@ export const ATMOSPHERE_STOPS = [
   {
     id: 'twilight',
     t: 1.0,
-    label: '暮光萤影',
-    zenith: new THREE.Color('#060b16'),
-    mid: new THREE.Color('#111e34'),
-    horizon: new THREE.Color('#2b3e59'),
-    ground: new THREE.Color('#050810'),
-    sunColor: new THREE.Color('#9ec2ff'),
-    ambientColor: new THREE.Color('#2c4060'),
-    bokehColor: new THREE.Color('#d8ff8a'),
+    label: '暮夜微萤',
+    zenith: new THREE.Color('#050914'),
+    mid: new THREE.Color('#0f1b30'),
+    horizon: new THREE.Color('#253954'),
+    ground: new THREE.Color('#04070e'),
+    sunColor: new THREE.Color('#a4c6fa'),
+    ambientColor: new THREE.Color('#283c5c'),
+    bokehColor: new THREE.Color('#9ec2e6'),
     sunAzimuth: -2.55,
     sunElevation: 0.28,
-    sunIntensity: 0.72,
-    sunGlare: 0.34,
+    sunIntensity: 0.68,
+    sunGlare: 0.32,
     fireflyMix: 1.0,
   },
 ];
@@ -104,6 +104,7 @@ const backdropFragmentShader = /* glsl */ `
   uniform float uSunGlare;
   uniform float uTime;
   uniform float uBloomBoost;
+  uniform float uNightMix;
 
   varying vec3 vWorldDir;
 
@@ -178,6 +179,18 @@ const backdropFragmentShader = /* glsl */ `
 
     col += sunGlow;
 
+    // 4. Whisper-faint circular distant twilight starlight pinpoints high in the night sky
+    if (uNightMix > 0.05 && y > 0.08) {
+      vec3 starPos = dir * 135.0;
+      vec3 starGrid = floor(starPos);
+      vec3 starCell = fract(starPos) - 0.5;
+      float starRand = hash(starGrid);
+      float starDot = exp(-dot(starCell, starCell) * 26.0);
+      float starMask = smoothstep(0.994, 0.9995, starRand) * smoothstep(0.08, 0.45, y) * starDot;
+      float twinkle = 0.50 + 0.50 * sin(uTime * 1.8 + starRand * 80.0);
+      col += vec3(0.78, 0.88, 1.0) * starMask * twinkle * uNightMix * 0.72;
+    }
+
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -200,6 +213,7 @@ export function createAtmosphere(scene) {
       uSunGlare: { value: 1.0 },
       uTime: { value: 0 },
       uBloomBoost: { value: 0.62 },
+      uNightMix: { value: 0.0 },
     },
   });
   const dome = new THREE.Mesh(domeGeo, domeMat);
@@ -317,6 +331,7 @@ export function createAtmosphere(scene) {
     domeMat.uniforms.uSunGlare.value = env.sunGlare;
     domeMat.uniforms.uTime.value = elapsedTime;
     domeMat.uniforms.uBloomBoost.value = env.bloomStrength;
+    domeMat.uniforms.uNightMix.value = env.fireflyMix;
 
     // Update Three.js lights
     keyLight.position.copy(env.sunDir).multiplyScalar(12);

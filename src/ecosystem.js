@@ -170,8 +170,13 @@ const dewFragmentShader = /* glsl */ `
     // Pinprick razor-sharp solar specular glint (triggers crisp star-like Bloom sparkle!)
     vec3 H = normalize(L + V);
     float spec = pow(clamp(dot(N, H), 0.0, 1.0), 160.0) * 5.2 * uSunIntensity;
-    // Crisp glassy Fresnel mirror rim
-    vec3 rimRefl = mix(uHorizonColor, uSunColor, 0.65) * fresnel * (0.95 + uGlowBoost * 0.45);
+    // Crisp glassy Fresnel mirror rim with whisper-subtle prismatic sunlight dispersion!
+    vec3 prismTint = vec3(
+      0.5 + 0.5 * sin(fresnel * 4.2 + 0.0),
+      0.5 + 0.5 * sin(fresnel * 4.2 + 1.1),
+      0.5 + 0.5 * sin(fresnel * 4.2 + 2.3)
+    );
+    vec3 rimRefl = mix(mix(uHorizonColor, uSunColor, 0.65), prismTint, 0.14) * fresnel * (0.98 + uGlowBoost * 0.45);
 
     vec3 col = interior * 0.88 + causticGlow * (0.55 + uGlowBoost * 0.3) + rimRefl + uSunColor * spec;
     float alpha = clamp(0.46 + fresnel * 0.52 + clamp(spec, 0.0, 0.55) + caustic * 0.22, 0.42, 0.98);
@@ -216,19 +221,16 @@ const bokehVertexShader = /* glsl */ `
     vec4 mvPos = viewMatrix * wp;
     float dist = max(0.8, -mvPos.z);
 
-    // Breathing shimmer (in Twilight mode, fine motes pulse softly like fireflies!)
-    float pulse = 0.62 + 0.38 * sin(uTime * (aKind > 0.5 ? 1.8 : 0.9) + aPhase * 3.7);
-    if (aKind > 0.5 && uFireflyMix > 0.1) {
-      float ffPulse = pow(0.5 + 0.5 * sin(uTime * 2.4 + aPhase * 5.2), 2.5);
-      pulse = mix(pulse, 0.25 + 1.35 * ffPulse, uFireflyMix);
-    }
+    // Breathing shimmer (kept soft & airy; dedicated firefly system handles subtle night fireflies!)
+    float pulse = 0.62 + 0.38 * sin(uTime * (aKind > 0.5 ? 1.5 : 0.9) + aPhase * 3.7);
     vSparkle = pulse;
 
     // Distance fade so particles never pop abruptly near camera
     float nearFade = smoothstep(0.7, 2.2, dist);
-    vAlpha = nearFade * (aKind > 0.5 ? 0.82 : (0.28 + 0.38 * uBloomBoost));
+    float nightDim = aKind > 0.5 ? mix(1.0, 0.36, uFireflyMix) : mix(1.0, 0.62, uFireflyMix);
+    vAlpha = nearFade * nightDim * (aKind > 0.5 ? 0.78 : (0.28 + 0.38 * uBloomBoost));
 
-    float scaleBoost = aKind > 0.5 ? (1.0 + uFireflyMix * 0.9) : (1.15 + uBloomBoost * 0.95);
+    float scaleBoost = aKind > 0.5 ? 1.0 : (1.15 + uBloomBoost * 0.95);
     gl_PointSize = clamp((aSize * scaleBoost * 195.0 * uPixelRatio) / dist, 2.5, 195.0 * uPixelRatio);
     gl_Position = projectionMatrix * mvPos;
   }
@@ -265,16 +267,83 @@ const bokehFragmentShader = /* glsl */ `
       // Warm bright boost for bokeh near sun backlight
       col *= (1.0 + sunProximity * 0.75);
     } else {
-      // Fine sunlit pollen mote / glowing twilight firefly
+      // Fine sunlit morning pollen / cool moonlit mist dust in night mode
       float core = exp(-r * r * 5.8);
-      float halo = exp(-r * r * 1.8) * 0.45;
+      float halo = exp(-r * r * 1.8) * 0.42;
       shapeAlpha = (core + halo) * vAlpha * vSparkle;
       vec3 pollenCol = mix(uSunColor, vec3(1.0, 0.97, 0.86), 0.5);
-      vec3 fireflyCol = vec3(0.84, 1.0, 0.45) * 1.9;
-      col = mix(pollenCol, fireflyCol, uFireflyMix);
+      vec3 nightDustCol = vec3(0.68, 0.80, 0.96);
+      col = mix(pollenCol, nightDustCol, uFireflyMix);
     }
 
     gl_FragColor = vec4(col, shapeAlpha);
+  }
+`;
+
+/**
+ * Dedicated Subtle Night Firefly Shader (夜晚微弱萤火虫):
+ * Only 16 sparse, delicate bioluminescent fireflies that awaken softly in dark/night light,
+ * wandering slowly with gentle asynchronous breathing glows (never harsh or crowded!).
+ */
+const fireflyVertexShader = /* glsl */ `
+  attribute float aPhase;
+  attribute float aSpeed;
+  attribute float aRadius;
+
+  uniform float uTime;
+  uniform float uPixelRatio;
+  uniform float uFireflyMix;
+  uniform float uWindStrength;
+
+  varying float vGlow;
+  varying float vWarmth;
+
+  void main() {
+    vec3 pos = position;
+    float t = uTime * aSpeed + aPhase;
+
+    // Lazy organic 3D wandering loop through the dark meadow
+    pos.x += sin(t * 0.65) * (0.42 + uWindStrength * 0.25) + cos(t * 0.29 + aPhase) * 0.24;
+    pos.y += sin(t * 0.48 + 1.3) * 0.34 + cos(t * 0.22) * 0.16;
+    pos.z += cos(t * 0.54 + aPhase * 1.7) * 0.36;
+
+    // Asynchronous biological bioluminescent pulse: dim rest punctuated by soft brief warm glow!
+    float breathWave = sin(uTime * (0.55 + aSpeed * 0.45) + aPhase * 4.3);
+    float flash = pow(clamp(breathWave * 0.5 + 0.5, 0.0, 1.0), 3.0);
+    float nightGate = smoothstep(0.18, 0.92, uFireflyMix);
+    vGlow = nightGate * (0.12 + 0.88 * flash);
+    vWarmth = fract(aPhase * 1.37);
+
+    vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+    float dist = max(1.0, -mvPos.z);
+    float sizeScale = 0.72 + 0.58 * flash;
+    gl_PointSize = clamp((aRadius * sizeScale * 210.0 * uPixelRatio) / dist, 0.0, 52.0 * uPixelRatio) * step(0.01, nightGate);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const fireflyFragmentShader = /* glsl */ `
+  varying float vGlow;
+  varying float vWarmth;
+
+  void main() {
+    if (vGlow < 0.02) discard;
+    vec2 uv = gl_PointCoord - 0.5;
+    float r = length(uv) * 2.0;
+    if (r > 1.0) discard;
+
+    // Tiny luminous core + faint gossamer bioluminescent halo
+    float core = exp(-r * r * 14.0);
+    float innerHalo = exp(-r * r * 4.2) * 0.42;
+    float outerAura = exp(-r * r * 1.4) * 0.14;
+
+    vec3 limeGold = vec3(0.86, 0.98, 0.52);
+    vec3 warmAmber = vec3(1.0, 0.86, 0.46);
+    vec3 baseCol = mix(limeGold, warmAmber, vWarmth * 0.55);
+    vec3 col = mix(baseCol * 0.85, vec3(1.0, 0.99, 0.88) * 1.35, core);
+
+    float alpha = (core * 0.95 + innerHalo + outerAura) * vGlow * 0.82;
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
@@ -558,9 +627,11 @@ export function createEcosystem(scene) {
     { t: 0.94, angle: 0.8, size: 0.024, glideSpeed: 0.010, threshold: 0.76 },
   ];
 
-  const heroDrops = heroDropSpecs.map((spec) => {
+  const heroDrops = heroDropSpecs.map((spec, idx) => {
     const mesh = new THREE.Mesh(teardropGeo, dewMat);
-    mesh.scale.setScalar(spec.size);
+    // Stagger initial condensation growth [0.16..0.94] so users immediately observe droplets swelling from small to plump!
+    const initGrowth = 0.20 + ((idx * 0.27) % 0.78);
+    mesh.scale.setScalar(spec.size * (0.14 + 0.86 * initGrowth));
     mesh.renderOrder = 2;
     group.add(mesh);
     return {
@@ -568,14 +639,16 @@ export function createEcosystem(scene) {
       baseT: spec.t,
       currentT: spec.t,
       attached: true,
+      growth: initGrowth,                      // 0.04 (micro-bead) -> 1.0 (full heavy teardrop)
+      growDuration: 7.5 + (idx % 5) * 1.8,     // visibly poetic condensation swelling!
       regrowTimer: 0,
-      regrowDelay: 4.0 + Math.random() * 6.0,
-      shakeAccum: Math.random() * 0.25,
+      regrowDelay: 1.4 + Math.random() * 2.4,
+      shakeAccum: 0,
       mesh,
     };
   });
 
-  // Companion stem dewdrops (several gently gliding downward & shaking off in wind gusts!)
+  // Companion stem dewdrops (condensing gradually from tiny beads to plump gliding drops!)
   const companionDrops = [];
   for (let bIdx = 0; bIdx < 5; bIdx++) {
     const { curve, cfg } = bladeCurves[bIdx];
@@ -583,8 +656,9 @@ export function createEcosystem(scene) {
     for (let j = 0; j < dropCount; j++) {
       const t = 0.20 + j * 0.16 + (bIdx % 2) * 0.04;
       const size = 0.024 + ((bIdx * 7 + j * 3) % 5) * 0.008;
+      const initGrowth = 0.16 + (((bIdx * 5 + j * 3) * 0.19) % 0.82);
       const mesh = new THREE.Mesh(teardropGeo, dewMat);
-      mesh.scale.setScalar(size);
+      mesh.scale.setScalar(size * (0.14 + 0.86 * initGrowth));
       mesh.renderOrder = 2;
       group.add(mesh);
       companionDrops.push({
@@ -597,9 +671,11 @@ export function createEcosystem(scene) {
         glideSpeed: ((bIdx + j) % 2 === 0 ? 0.015 + (j % 3) * 0.008 : 0.004),
         threshold: 0.48 + ((bIdx * 3 + j) % 5) * 0.14,
         attached: true,
+        growth: initGrowth,
+        growDuration: 8.0 + ((bIdx + j) % 4) * 2.2,
         regrowTimer: 0,
-        regrowDelay: 3.5 + Math.random() * 5.5,
-        shakeAccum: Math.random() * 0.2,
+        regrowDelay: 1.6 + Math.random() * 2.6,
+        shakeAccum: 0,
         mesh,
       });
     }
@@ -831,6 +907,42 @@ export function createEcosystem(scene) {
   bokehField.renderOrder = 5;
   group.add(bokehField);
 
+  // 4B. Dedicated Sparse Night Fireflies (夜晚微弱萤火虫: 16 gentle bioluminescent spirits)
+  const fireflyCount = 16;
+  const ffPos = new Float32Array(fireflyCount * 3);
+  const ffPhase = new Float32Array(fireflyCount);
+  const ffSpeed = new Float32Array(fireflyCount);
+  const ffRadius = new Float32Array(fireflyCount);
+
+  for (let i = 0; i < fireflyCount; i++) {
+    const angle = (i / fireflyCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+    const dist = 0.85 + Math.random() * 2.4;
+    ffPos[i * 3] = Math.cos(angle) * dist * 1.15;
+    ffPos[i * 3 + 1] = (Math.random() - 0.42) * 3.2;
+    ffPos[i * 3 + 2] = -0.35 - Math.random() * 2.8 + (i < 4 ? 1.1 : 0);
+    ffPhase[i] = Math.random() * Math.PI * 2;
+    ffSpeed[i] = 0.32 + Math.random() * 0.42;
+    ffRadius[i] = 0.12 + Math.random() * 0.10;
+  }
+
+  const fireflyGeo = new THREE.BufferGeometry();
+  fireflyGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+  fireflyGeo.setAttribute('aPhase', new THREE.BufferAttribute(ffPhase, 1));
+  fireflyGeo.setAttribute('aSpeed', new THREE.BufferAttribute(ffSpeed, 1));
+  fireflyGeo.setAttribute('aRadius', new THREE.BufferAttribute(ffRadius, 1));
+
+  const fireflyMat = new THREE.ShaderMaterial({
+    vertexShader: fireflyVertexShader,
+    fragmentShader: fireflyFragmentShader,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: sharedUniforms,
+  });
+  const fireflyField = new THREE.Points(fireflyGeo, fireflyMat);
+  fireflyField.renderOrder = 6;
+  group.add(fireflyField);
+
   // 5. Interactive Dew-Shake Sparkle Burst Pool (triggered when user clicks the butterfly!)
   const burstCount = 42;
   const burstPositions = new Float32Array(burstCount * 3);
@@ -938,28 +1050,34 @@ export function createEcosystem(scene) {
     const swayVelX = (currTipPos.x - prevTipPos.x) / Math.max(dt, 0.001);
     prevTipPos.copy(currTipPos);
 
-    // 2. Hero stem dewdrops: glide smoothly downward, tremble & detach under wind sway, then re-condense!
+    // 2. Hero stem dewdrops: visible condensation growth (tiny bead -> plump teardrop!),
+    //    smooth downward gravity glide once heavy, wind-shake detachment & slow re-condensation!
     for (const d of heroDrops) {
       if (d.attached) {
-        // Gentle downward gravity glide along the grass stem
-        d.currentT -= dt * d.glideSpeed * (0.55 + env.windStrength * 0.9);
-        // Keep upper drops from colliding through butterfly feet zone (detach into falling drop instead!)
+        if (d.growth < 1.0) {
+          d.growth = Math.min(1.0, d.growth + dt / d.growDuration);
+        }
+        const easeG = 1.0 - Math.pow(1.0 - d.growth, 1.55);
+        const curSize = d.size * (0.14 + 0.86 * easeG);
+        const gravitySag = 0.92 + 0.24 * easeG;
+        d.mesh.scale.set(curSize * 0.96, curSize * gravitySag, curSize * 0.96);
+
+        const weightFactor = THREE.MathUtils.smoothstep(d.growth, 0.52, 1.0);
+        d.currentT -= dt * d.glideSpeed * (0.10 + 0.95 * weightFactor) * (0.55 + env.windStrength * 0.9);
         const hitLowerEdge = d.currentT < 0.08;
         const hitPerchTop = d.baseT > 0.56 && d.currentT < 0.565;
 
-        // Accumulate shake energy from wind gusts (heavier/higher drops shake loose more easily!)
         const heightFlex = Math.pow(d.currentT, 1.4);
-        const windShake = stemSwaySpeed * heightFlex * (0.65 + env.windStrength * 1.4);
-        if (windShake > d.threshold * 0.35) {
+        const windShake = stemSwaySpeed * heightFlex * (0.4 + 0.95 * weightFactor) * (0.65 + env.windStrength * 1.4);
+        if (d.growth > 0.65 && windShake > d.threshold * 0.35) {
           d.shakeAccum += dt * (windShake - d.threshold * 0.25);
         } else {
-          d.shakeAccum = Math.max(0, d.shakeAccum - dt * 0.12);
+          d.shakeAccum = Math.max(0, d.shakeAccum - dt * 0.14);
         }
 
         const center = evaluateHeroStem(d.currentT, elapsedTime, env.windStrength);
         const stemRad = THREE.MathUtils.lerp(0.032, 0.009, Math.pow(d.currentT, 0.85));
-        const offsetR = stemRad + d.size * 0.70;
-        // Tiny nervous tremble right before detaching!
+        const offsetR = stemRad + curSize * 0.72;
         const tremble = d.shakeAccum > d.threshold * 0.55 ? Math.sin(elapsedTime * 42.0) * 0.004 : 0;
         d.mesh.position.set(
           center.x + Math.cos(d.angle) * offsetR + tremble,
@@ -971,7 +1089,7 @@ export function createEcosystem(scene) {
           d.attached = false;
           d.mesh.visible = false;
           d.regrowTimer = 0;
-          d.regrowDelay = 3.2 + Math.random() * 5.2;
+          d.regrowDelay = 1.4 + Math.random() * 2.6;
           d.shakeAccum = 0;
 
           tmpDropVel.set(
@@ -979,32 +1097,31 @@ export function createEcosystem(scene) {
             -0.12,
             Math.sin(d.angle) * 0.14
           );
-          spawnFallingDrop(d.mesh.position, tmpDropVel, d.size);
+          spawnFallingDrop(d.mesh.position, tmpDropVel, curSize);
         }
       } else {
         d.regrowTimer += dt;
         if (d.regrowTimer > d.regrowDelay) {
-          const grow = Math.min(1, (d.regrowTimer - d.regrowDelay) / 1.8);
+          d.attached = true;
           d.currentT = d.baseT;
+          d.growth = 0.04;
           d.mesh.visible = true;
-          d.mesh.scale.setScalar(d.size * (0.18 + 0.82 * grow));
-          const center = evaluateHeroStem(d.currentT, elapsedTime, env.windStrength);
-          const stemRad = THREE.MathUtils.lerp(0.032, 0.009, Math.pow(d.currentT, 0.85));
-          const offsetR = stemRad + d.size * (0.18 + 0.82 * grow) * 0.70;
-          d.mesh.position.set(
-            center.x + Math.cos(d.angle) * offsetR,
-            center.y,
-            center.z + Math.sin(d.angle) * offsetR
-          );
-          if (grow >= 1) d.attached = true;
         }
       }
     }
 
-    // 3. Companion stem dewdrops: glide downward & shake off into falling droplets in gusts!
+    // 3. Companion stem dewdrops: visible condensation swelling, downward glide & wind-gust detachment!
     for (const cd of companionDrops) {
       if (cd.attached) {
-        cd.t -= dt * cd.glideSpeed * (0.6 + env.windStrength * 1.1);
+        if (cd.growth < 1.0) {
+          cd.growth = Math.min(1.0, cd.growth + dt / cd.growDuration);
+        }
+        const easeG = 1.0 - Math.pow(1.0 - cd.growth, 1.55);
+        const curSize = cd.size * (0.14 + 0.86 * easeG);
+        cd.mesh.scale.set(curSize * 0.96, curSize * (0.92 + 0.22 * easeG), curSize * 0.96);
+
+        const weightFactor = THREE.MathUtils.smoothstep(cd.growth, 0.55, 1.0);
+        cd.t -= dt * cd.glideSpeed * (0.12 + 0.92 * weightFactor) * (0.6 + env.windStrength * 1.1);
         const pt = cd.curve.getPointAt(THREE.MathUtils.clamp(cd.t, 0.05, 0.98));
         const flex = Math.pow(cd.t, 1.85);
         const sway =
@@ -1021,11 +1138,11 @@ export function createEcosystem(scene) {
           flex *
           3.8;
 
-        if (swayDeriv > cd.threshold * 0.32) {
+        if (cd.growth > 0.68 && swayDeriv > cd.threshold * 0.32) {
           cd.shakeAccum += dt * (swayDeriv - cd.threshold * 0.22);
         }
 
-        const stemR = cd.cfg.r * THREE.MathUtils.lerp(1.1, 0.22, cd.t) + cd.size * 0.68;
+        const stemR = cd.cfg.r * THREE.MathUtils.lerp(1.1, 0.22, cd.t) + curSize * 0.70;
         cd.mesh.position.set(
           pt.x + sway + Math.cos(cd.angle) * stemR,
           pt.y,
@@ -1036,20 +1153,31 @@ export function createEcosystem(scene) {
           cd.attached = false;
           cd.mesh.visible = false;
           cd.regrowTimer = 0;
-          cd.regrowDelay = 3.0 + Math.random() * 5.0;
+          cd.regrowDelay = 1.6 + Math.random() * 2.8;
           cd.shakeAccum = 0;
           tmpDropVel.set((Math.random() - 0.5) * 0.22, -0.15, (Math.random() - 0.5) * 0.15);
-          spawnFallingDrop(cd.mesh.position, tmpDropVel, cd.size);
+          spawnFallingDrop(cd.mesh.position, tmpDropVel, curSize);
         }
       } else {
         cd.regrowTimer += dt;
         if (cd.regrowTimer > cd.regrowDelay) {
-          const grow = Math.min(1, (cd.regrowTimer - cd.regrowDelay) / 1.8);
+          cd.attached = true;
           cd.t = cd.baseT;
+          cd.growth = 0.04;
           cd.mesh.visible = true;
-          cd.mesh.scale.setScalar(cd.size * (0.2 + 0.8 * grow));
-          if (grow >= 1) cd.attached = true;
         }
+      }
+    }
+
+    // Gentle living condensation shimmer & micro-swelling on spider-silk dew pearls
+    for (let sIdx = 0; sIdx < silkThreads.length; sIdx++) {
+      const st = silkThreads[sIdx];
+      for (let bIdx = 0; bIdx < st.beads.length; bIdx++) {
+        const b = st.beads[bIdx];
+        const cycle = (elapsedTime * 0.08 + sIdx * 0.33 + bIdx * 0.17) % 1.0;
+        const swell = 0.45 + 0.65 * Math.sin(cycle * Math.PI);
+        const baseSz = 0.010 + (bIdx % 3) * 0.004;
+        b.bead.scale.setScalar(baseSz * swell);
       }
     }
 

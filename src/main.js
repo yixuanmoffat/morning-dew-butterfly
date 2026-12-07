@@ -375,9 +375,9 @@ function animate() {
   atmosphere.update(dt, elapsed, camera);
   valTime.textContent = atmosphere.env.label;
 
-  // Modulate Bloom delicately based on slider & backlight intensity
-  bloomPass.strength = 0.10 + atmosphere.env.bloomStrength * 0.30 + atmosphere.env.fireflyMix * 0.14;
-  bloomPass.threshold = THREE.MathUtils.lerp(0.95, 0.80, atmosphere.env.bloomStrength);
+  // Modulate Bloom delicately based on slider & night firefly mode
+  bloomPass.strength = 0.10 + atmosphere.env.bloomStrength * 0.30 + atmosphere.env.fireflyMix * 0.10;
+  bloomPass.threshold = THREE.MathUtils.lerp(0.95, 0.80, atmosphere.env.bloomStrength) - atmosphere.env.fireflyMix * 0.08;
 
   // Update ecosystem (hero stem sway, gliding/falling dewdrops, god rays, mist, bokeh)
   const { perchPos, perchQuat, stemSwaySpeed } = ecosystem.update(dt, elapsed, atmosphere.env);

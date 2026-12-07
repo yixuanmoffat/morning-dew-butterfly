@@ -590,10 +590,11 @@ export function createButterfly(initialSpecies = 'pieris', onDropDetached = null
     { parent: leftWingPivot, x: -0.35, y: -0.28, z: 0.028, r: 0.023, threshold: 0.52, kind: 'wing', side: -1 },
   ];
 
-  const wingDewdrops = butterflyDropSpecs.map((spec) => {
+  const wingDewdrops = butterflyDropSpecs.map((spec, idx) => {
     const mesh = new THREE.Mesh(microDropGeo, microDewMat);
+    const initGrowth = 0.24 + ((idx * 0.31) % 0.72);
     mesh.position.set(spec.x, spec.y, spec.z);
-    mesh.scale.setScalar(spec.r);
+    mesh.scale.setScalar(spec.r * (0.16 + 0.84 * initGrowth));
     mesh.renderOrder = 5;
     spec.parent.add(mesh);
     return {
@@ -602,9 +603,11 @@ export function createButterfly(initialSpecies = 'pieris', onDropDetached = null
       baseY: spec.y,
       slideOffset: 0,
       attached: true,
+      growth: initGrowth,
+      growDuration: 8.5 + (idx % 4) * 2.0,
       regrowTimer: 0,
-      regrowDelay: 5.5 + Math.random() * 6.5,
-      shakeAccum: Math.random() * 0.2,
+      regrowDelay: 2.2 + Math.random() * 3.2,
+      shakeAccum: 0,
     };
   });
 
@@ -741,56 +744,59 @@ export function createButterfly(initialSpecies = 'pieris', onDropDetached = null
 
     for (const d of wingDewdrops) {
       if (d.attached) {
-        // Gravity causes droplets to creep imperceptibly downward on wings/back
-        const creepRate = (d.kind === 'wing' ? 0.014 : 0.009) * (0.4 + env.windStrength * 0.9 + Math.abs(animState.wingVelocity) * 0.5);
+        // Gradual visible condensation swelling from tiny micro-bead to plump glistening drop!
+        if (d.growth < 1.0) {
+          d.growth = Math.min(1.0, d.growth + dt / d.growDuration);
+        }
+        const easeG = 1.0 - Math.pow(1.0 - d.growth, 1.5);
+        const curRadius = d.r * (0.14 + 0.86 * easeG);
+        d.mesh.scale.set(curRadius, curRadius * (0.94 + 0.18 * easeG), curRadius);
+
+        // Heavier swollen droplets slowly creep & detach more readily under wingbeats
+        const weightFactor = THREE.MathUtils.smoothstep(d.growth, 0.45, 1.0);
+        const creepRate = (d.kind === 'wing' ? 0.014 : 0.009) * (0.15 + 0.85 * weightFactor) * (0.4 + env.windStrength * 0.9 + Math.abs(animState.wingVelocity) * 0.5);
         d.slideOffset += dt * creepRate;
         d.mesh.position.y = d.baseY - d.slideOffset;
 
-        // Accumulate shake energy from wing movement + stem wind sway
         const localShake =
           (d.kind === 'wing' ? wingShakeForce * (0.55 + Math.abs(d.x)) : wingShakeForce * 0.35) +
           stemSwaySpeed * 0.72 +
           (isFluttering ? 0.95 : 0.0);
 
-        if (localShake > d.threshold * 0.45) {
-          d.shakeAccum += dt * (localShake - d.threshold * 0.35);
+        if ((d.growth > 0.50 || isFluttering) && localShake > d.threshold * 0.45) {
+          d.shakeAccum += dt * (localShake - d.threshold * 0.35) * (0.35 + 0.75 * weightFactor);
         } else {
           d.shakeAccum = Math.max(0, d.shakeAccum - dt * 0.25);
         }
 
-        // Detach if shaken hard enough OR if droplet slid off the lower edge!
         if (d.shakeAccum > d.threshold || d.slideOffset > 0.16) {
           d.attached = false;
           d.mesh.visible = false;
           d.regrowTimer = 0;
-          d.regrowDelay = 5.0 + Math.random() * 7.0;
+          d.regrowDelay = 2.0 + Math.random() * 3.5;
           d.shakeAccum = 0;
           d.slideOffset = 0;
 
           if (onDropDetached) {
             d.mesh.getWorldPosition(tmpWorldPos);
             d.mesh.getWorldQuaternion(tmpQuat);
-            // Flick outward slightly along wing sweep direction + gentle wind push
             const flick = isFluttering ? 0.85 : 0.32;
             tmpWorldVel.set(
               (d.side !== 0 ? d.side * (0.28 + Math.random() * 0.35) : (Math.random() - 0.5) * 0.25) * flick,
               0.08 + Math.random() * 0.16 * flick,
               (0.22 + Math.random() * 0.32) * flick
             );
-            onDropDetached(tmpWorldPos, tmpWorldVel, d.r * BUTTERFLY_SCALE * 1.15);
+            onDropDetached(tmpWorldPos, tmpWorldVel, curRadius * BUTTERFLY_SCALE * 1.15);
           }
         }
       } else {
-        // Slowly condense a fresh tiny morning dewdrop back onto the butterfly
         d.regrowTimer += dt;
         if (d.regrowTimer > d.regrowDelay) {
-          const growProgress = Math.min(1, (d.regrowTimer - d.regrowDelay) / 2.2);
+          d.attached = true;
+          d.growth = 0.05;
           d.mesh.visible = true;
           d.mesh.position.y = d.baseY;
-          d.mesh.scale.setScalar(d.r * (0.15 + 0.85 * growProgress));
-          if (growProgress >= 1) {
-            d.attached = true;
-          }
+          d.mesh.scale.setScalar(d.r * 0.16);
         }
       }
     }

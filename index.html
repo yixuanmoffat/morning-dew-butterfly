@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>晨露蝶影 · Aurelia Macro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Noto+Serif+SC:wght@300;400;500&family=Inter:wght@300;400;500&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Subtle Photographic Vignette Overlay -->
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loader" class="loader">
+    <div class="loader-ring"></div>
+    <p class="loader-text">正在编织晨露与羽翼…</p>
+  </div>
+
+  <!-- Top-Left Gallery Title -->
+  <header class="hud-title" id="hud-title">
+    <h1 class="title-cn" id="title-cn">晨露蝶影</h1>
+    <p class="title-latin" id="title-latin">Pieris rapae · Morning Dew</p>
+    <p class="title-meta" id="title-meta">105mm f/2.8 Macro · Procedural WebGL</p>
+  </header>
+
+  <!-- Subtle Interactive Hint (fades out after first interaction) -->
+  <div class="hint-pill" id="hint-pill">
+    <span>拖拽 360° 环绕逆光 · 点击蝴蝶轻触发振翅 · 按 <kbd>H</kbd> 隐藏界面</span>
+  </div>
+
+  <!-- Bottom-Left Quick Species & Mood Bar -->
+  <div class="hud-bottom-left" id="hud-bottom-left">
+    <div class="pill-group" role="group" aria-label="蝶种切换">
+      <button class="pill-btn active" data-species="pieris">霜雪粉蝶</button>
+      <button class="pill-btn" data-species="morpho">蓝闪蝶</button>
+      <button class="pill-btn" data-species="glasswing">琉璃透翅</button>
+    </div>
+  </div>
+
+  <!-- Bottom-Right Frosted Glass Control Panel -->
+  <aside class="hud-panel" id="hud-panel">
+    <div class="panel-header">
+      <span class="panel-title">光影与微距</span>
+      <div class="panel-header-actions">
+        <button class="icon-btn" id="btn-audio" title="环境音效（开/关）" aria-label="环境音效">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+            <line id="audio-mute-line1" x1="23" y1="9" x2="17" y2="15"></line>
+            <line id="audio-mute-line2" x1="17" y1="9" x2="23" y2="15"></line>
+            <path id="audio-wave1" d="M15.54 8.46a5 5 0 0 1 0 7.07" style="display:none"></path>
+            <path id="audio-wave2" d="M19.07 4.93a10 10 0 0 1 0 14.14" style="display:none"></path>
+          </svg>
+        </button>
+        <button class="icon-btn" id="btn-collapse" title="折叠/展开面板" aria-label="折叠面板">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="panel-body" id="panel-body">
+      <!-- Atmosphere Presets -->
+      <div class="preset-row" role="group" aria-label="氛围预设">
+        <button class="preset-btn" data-preset="dawn">晨雾</button>
+        <button class="preset-btn" data-preset="meadow">翠露</button>
+        <button class="preset-btn active" data-preset="sunrise">暖金</button>
+        <button class="preset-btn" data-preset="twilight">暮萤</button>
+      </div>
+
+      <!-- Sliders -->
+      <div class="control-row">
+        <div class="control-label">
+          <span>光影流转</span>
+          <span class="control-val" id="val-time">暖金逆光</span>
+        </div>
+        <input type="range" id="slider-time" min="0" max="1" step="0.001" value="0.68" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <span>微风拂草</span>
+          <span class="control-val" id="val-wind">45%</span>
+        </div>
+        <input type="range" id="slider-wind" min="0" max="1" step="0.01" value="0.45" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <span>振翅呼吸</span>
+          <span class="control-val" id="val-wing">50%</span>
+        </div>
+        <input type="range" id="slider-wing" min="0" max="1" step="0.01" value="0.50" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <span>光晕散景</span>
+          <span class="control-val" id="val-bloom">62%</span>
+        </div>
+        <input type="range" id="slider-bloom" min="0" max="1" step="0.01" value="0.62" />
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="action-grid">
+        <button class="action-btn active" id="btn-orbit" title="电影自动运镜">
+          <span class="dot"></span>运镜
+        </button>
+        <button class="action-btn" id="btn-cycle" title="光影随时间缓缓演进">
+          <span class="dot"></span>流光
+        </button>
+        <button class="action-btn" id="btn-flutter" title="轻触蝴蝶触发振翅与露珠飞散">
+          振翅
+        </button>
+        <button class="action-btn" id="btn-snapshot" title="保存当前画面为高清 PNG 壁纸">
+          壁纸
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Floating Zen Restore Button (visible only in Zen mode) -->
+  <button class="zen-restore-btn" id="btn-zen-restore" title="恢复界面 (H)">显示界面</button>
+
+  <!-- Snapshot Flash Effect -->
+  <div class="shutter-flash" id="shutter-flash"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
